@@ -37,6 +37,7 @@ After the first download the game works offline. Open `pondway.html` again any t
 | Key | Action |
 |---|---|
 | `W` `A` `S` `D` or arrow keys | Move |
+| `F` | Toggle mouse steering: your character follows the cursor |
 | `Space` | Hop, leap or splash |
 | Scroll, `+` / `-` | Zoom in and out |
 | `M` | Toggle the full-pond map view |
@@ -60,6 +61,7 @@ On a phone or tablet the game shows a joystick and buttons instead. Tap a charac
 
 ## What's in the pond
 
+- Endless ponds. Follow the river off the east edge to reach a new, randomly shaped pond, and head back west to return. The pond number shows in the top right.
 - Sparks to collect. Find them all and the pond glows before a new set appears.
 - A day and night cycle.
 - Rain that comes and goes on its own, or on demand with `R`.
