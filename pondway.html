@@ -29,7 +29,7 @@
 <canvas id="c"></canvas>
 <div id="foot">
   <div class="h">@pondway.ascii</div>
-  <div class="row"><span>strides<b id="s-d">0</b></span><span>zoom<b id="s-z">1.0x</b></span><span>sparks<b id="s-sp">0/0</b></span><span>critters<b id="s-cr">0</b></span><span>letters<b id="s-let">0</b></span></div>
+  <div class="row"><span>strides<b id="s-d">0</b></span><span>zoom<b id="s-z">1.0x</b></span><span>sparks<b id="s-sp">0/0</b></span><span>critters<b id="s-cr">0</b></span><span>letters<b id="s-let">0</b></span><span>fps<b id="s-fps">0</b></span></div>
 </div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
@@ -60,15 +60,18 @@ const rng = (a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ 
 let R = 0, G = 0, B = 0;
 function hsl(h, s, l) { h = (((h % 360) + 360) % 360) / 360; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h * 12) % 12; return (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255; }; R = f(0); G = f(8); B = f(4); }
 const cc = new Map();
-function rgbs(r, g, b) { r = Math.min(255, r) | 0; g = Math.min(255, g) | 0; b = Math.min(255, b) | 0; const k = (r >> 3) << 10 | (g >> 3) << 5 | (b >> 3); let s = cc.get(k); if (!s) { s = `rgb(${(r >> 3) * 8 + 4},${(g >> 3) * 8 + 4},${(b >> 3) * 8 + 4})`; cc.set(k, s); } return s; }
+function rgbs(r, g, b) { r = Math.max(0, Math.min(255, r)) | 0; g = Math.max(0, Math.min(255, g)) | 0; b = Math.max(0, Math.min(255, b)) | 0; const k = (r >> 2) << 12 | (g >> 2) << 6 | (b >> 2); let s = cc.get(k); if (!s) { s = `rgb(${(r >> 2) * 4 + 2},${(g >> 2) * 4 + 2},${(b >> 2) * 4 + 2})`; cc.set(k, s); } return s; }
 const E = (x, y, rx, ry, f) => { sx.beginPath(); sx.ellipse(x, y, rx, ry, 0, 0, 6.2832); sx.fillStyle = f; sx.fill(); };
 const Gr = (x, y, rx, ry, hi, lo) => { const g = sx.createRadialGradient(x - rx * .25, y - ry * .4, 0, x, y, Math.max(rx, ry) * 1.1); g.addColorStop(0, hi); g.addColorStop(1, lo); E(x, y, rx, ry, g); };
 const RAMP = " .,:;~-+=cxzsSZN#%&@";
 const mkB = () => ({ n:0, i:new Uint16Array((COLS + 2) * (ROWS + 2)), c:new Uint8Array((COLS + 2) * (ROWS + 2)), r:new Uint8ClampedArray((COLS + 2) * (ROWS + 2)), g:new Uint8ClampedArray((COLS + 2) * (ROWS + 2)), b:new Uint8ClampedArray((COLS + 2) * (ROWS + 2)) });
-const bk = [mkB(), mkB(), mkB(), mkB()], PASS = [[17, .42], [17, .88], [14, .95], [11, 1]], STR = Array.from({ length:128 }, (_, i) => String.fromCharCode(i));
+const bk = [mkB(), mkB(), mkB(), mkB()], PASS = [[17, .42], [17, .88], [14, .95], [11, 1]], STR = Array.from({ length:256 }, (_, i) => String.fromCharCode(i));
 const ringA = new Float32Array((COLS + 2) * (ROWS + 2)), FS = new Float32Array((COLS + 2) * (ROWS + 2)), FHr = new Float32Array((COLS + 2) * (ROWS + 2));
 const gR = new Float32Array((COLS + 2) * (ROWS + 2)), gG = new Float32Array((COLS + 2) * (ROWS + 2)), gB = new Float32Array((COLS + 2) * (ROWS + 2));
 let shT, shB;
+const prevId = new Int8Array((COLS + 2) * (ROWS + 2)).fill(-1), prevH = new Int8Array((COLS + 2) * (ROWS + 2)).fill(-1), wakeA = new Float32Array((COLS + 2) * (ROWS + 2)), wakeC = new Uint8Array((COLS + 2) * (ROWS + 2));
+let camKey = '';
+const steady = (arr, i, id) => { const pi = arr[i]; if (pi > 0 && Math.abs(id - pi) === 1) id = pi; arr[i] = id; return id; };
 const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 // ---------- characters (drawn top-down in local space, facing +x) ----------
@@ -172,7 +175,7 @@ CHARS[0].sc = 1.5; CHARS[1].sc = 1.5; CHARS[2].sc = 1.7; CHARS[3].sc = 1.2;
 CHARS.forEach(c => c.id = c.name === 'Big Fish' ? 'Fish' : c.name);
 
 // ---------- state ----------
-let state = 'select', sel = 0, C, P, sparks = [], fish = [], flies = [], ripples = [], got = 0, dist = 0, letters = 0, msg = '', msgUntil = 0, tStart = 0, respawn = 0, last = 0, emitD = 0, emitT = 0, t = 0, bubbles = [], drops = [], bubT = 0;
+let state = 'select', sel = 0, C, P, sparks = [], fish = [], flies = [], ripples = [], got = 0, dist = 0, letters = 0, msg = '', msgUntil = 0, tStart = 0, respawn = 0, last = 0, emitD = 0, emitT = 0, t = 0, bubbles = [], drops = [], bubT = 0, wakes = [], wakeD = 0, fpsS = 60;
 const keys = new Set(), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const note = (t, ms = 2400) => { msg = t; msgUntil = performance.now() + ms; };
 const addRipple = (x, y, a, now, l) => { ripples.push({ x, y, t:now, a, l }); if (ripples.length > 48) ripples.shift(); };
@@ -244,7 +247,7 @@ function startGame() {
   C = CHARS[sel]; C.rgb = hex2rgb(C.color); let best = 1e9; P = { x:0, y:0, vx:0, vy:0, ang:0, ph:0, jump:null, jh:0 };
   const tg = C.swim ? [WC / 2, WR / 2] : [24, WR / 2];
   for (let y = 2; y < WR - 2; y += 1) for (let x = 2; x < WC - 2; x += 1) { const d = Math.hypot(x - tg[0], y - tg[1]); if (d < best && canStand(C, x, y)) { best = d; P.x = x; P.y = y; } }
-  fish = []; flies = []; ripples = []; bubbles = []; drops = []; got = 0; dist = 0; camx = P.x; camy = P.y; zTarget = zoom = 1.6;
+  fish = []; flies = []; ripples = []; bubbles = []; drops = []; wakes = []; got = 0; dist = 0; camx = P.x; camy = P.y; zTarget = zoom = 1.6;
   for (let i = 0; i < 32; i++) { let x, y; do { x = Math.random() * WC; y = Math.random() * WR; } while (kind[(y | 0) * WC + (x | 0)] === 0); fish.push({ x, y, a:Math.random() * 6.28, hue:[180, 320, 50, 260][i % 4], s:Math.random() * 6 }); }
   nextRain = performance.now() + 40000 + Math.random() * 40000; rainTarget = 0;
   for (let i = 0; i < 36; i++) flies.push({ x:Math.random() * WC, y:Math.random() * WR, vx:0, vy:0 });
@@ -316,9 +319,16 @@ function update(now, dt, t) {
     const sp = Math.hypot(P.vx, P.vy);
     if (sp > .8) { let d = Math.atan2(P.vy, P.vx) - P.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); P.ang += d * (1 - Math.exp(-dt * 9)); }
     P.ph += sp * dt * .22; dist += sp * dt; emitD += sp * dt; P.jh = 0;
-    if (kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (emitD > 2.6 || (sp < .8 && now > emitT + 1800 && C.swim))) { addRipple(P.x, P.y, sp > .8 ? .55 : .3, now); emitD = 0; emitT = now; }
+    if (sp > 2 && kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (C.swim || !onPad(P.x, P.y))) { wakeD += sp * dt;
+      if (wakeD > .45) { wakeD = 0; const a = P.ang, fx2 = Math.cos(a), fy2 = Math.sin(a);
+        const os = Math.max(1.5, sp * .5);
+        for (const s of [-1, 1]) { const ox2 = -fy2 * s, oy2 = fx2 * s; let wa = Math.atan2(fy2 * sp - oy2 * os, fx2 * sp - ox2 * os); if (wa < 0) wa += Math.PI;
+          wakes.push({ x:P.x + ox2 * XS * .6, y:P.y + oy2 * .6, vx:ox2 * XS * os, vy:oy2 * os, t:now, c:(wa < .393 || wa > 2.749 ? '-' : wa < 1.178 ? '\\' : wa < 1.963 ? '|' : '/').charCodeAt(0) }); }
+        if (wakes.length > 160) wakes.splice(0, wakes.length - 160); } }
+    if (kind[(P.y | 0) * WC + (P.x | 0)] > 0 && (emitD > 2.6 || (sp < .8 && now > emitT + 1800 && C.swim))) { addRipple(P.x, P.y, sp > .8 ? .55 : .3, now, 2.2); emitD = 0; emitT = now; }
   }
   if (C.swim && !P.jump && Math.hypot(P.vx, P.vy) > 1 && t > bubT + .16) { bubT = t; bubbles.push({ x:P.x - Math.cos(P.ang) * 2.5 * XS * C.sc + (Math.random() - .5) * 2, y:P.y - Math.sin(P.ang) * 2.5 * C.sc + (Math.random() - .5), t }); if (bubbles.length > 40) bubbles.shift(); }
+  for (let i = wakes.length - 1; i >= 0; i--) { const w = wakes[i]; if (now - w.t > 1800) { wakes.splice(i, 1); continue; } const f = Math.exp(-dt * 1.2); w.vx *= f; w.vy *= f; w.x += w.vx * dt; w.y += w.vy * dt; }
   for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.x += d.vx * dt * XS; d.y += d.vy * dt; d.z += d.vz * dt; d.vz -= 24 * dt; if (d.z < 0) { if (Math.random() < .5) addRipple(d.x, d.y, .22, now); drops.splice(i, 1); } }
   for (const f of fish) { f.a += (Math.sin(t * .7 + f.s) * .8 + (Math.random() - .5) * .5) * dt; const nx = f.x + Math.cos(f.a) * 4 * dt * XS, ny = f.y + Math.sin(f.a) * 4 * dt;
     if (nx > 0 && ny > 0 && nx < WC && ny < WR && kind[(ny | 0) * WC + (nx | 0)] > 0) { f.x = nx; f.y = ny; } else f.a += 2.5 + Math.random(); }
@@ -358,6 +368,10 @@ function glowDot(x, y, t, m = 1) {
 
 function world(t, dim, now, lights) {
   const SW = VC + 1, SH = VR + 1, N = SW * SH, fs = 7.2 * gz, ox = -fx * cw, oy = -fy * chh;
+  const ck = gox + ',' + goy + ',' + ks.toFixed(3) + ',' + VC; if (ck !== camKey) { camKey = ck; prevId.fill(-1); prevH.fill(-1); }
+  wakeA.fill(0, 0, N);
+  for (const w of wakes) { const age = (now - w.t) / 1800, x = Math.round((w.x - gox) * ks - .5), y = Math.round((w.y - goy) * ks - .5); if (age < 0 || age > 1 || x < 0 || y < 0 || x >= SW || y >= SH) continue;
+    const i = y * SW + x, st = Math.pow(1 - age, 1.3); if (st > wakeA[i]) { wakeA[i] = st; wakeC[i] = w.c; } }
   rip.fill(0, 0, N); gR.fill(0, 0, N); gG.fill(0, 0, N); gB.fill(0, 0, N); ringA.fill(0, 0, N); bk.forEach(q => q.n = 0);
   for (const r of ripples) { const age = (now - r.t) / 1000, rl = r.l || 3.4; if (age < 0 || age > rl) continue; const rx = (r.x - gox) * ks, ry = (r.y - goy) * ks;
     const Rr = (.8 + age * 3.2) * ks, w = (.7 + age * .45) * ks, amp = r.a * Math.pow(1 - age / rl, 2.2) * Math.min(1, age / .25), ex = (Rr + 2.5 * w) * XS, ey = Rr + 2.5 * w;
@@ -374,13 +388,18 @@ function world(t, dim, now, lights) {
     if (x < 1 || y < 1 || x >= SW - 1 || y >= SH - 1) return null;
     const c = F[y * SW + x], a = F[(y - 1) * SW + x - 1], b = F[(y - 1) * SW + x], d = F[(y - 1) * SW + x + 1], e = F[y * SW + x - 1], f = F[y * SW + x + 1], g = F[(y + 1) * SW + x - 1], h = F[(y + 1) * SW + x], k2 = F[(y + 1) * SW + x + 1];
     const gx = (d + 2 * f + k2 - a - 2 * e - g) / 4, gy = (g + 2 * h + k2 - a - 2 * b - d) / 4, M = Math.hypot(gx * CH, gy * CW) / Math.hypot(CW, CH); let vx, vy;
-    if (M > .16 && c > .1) { vx = -gy * CW; vy = gx * CH; }
+    const edge = M > .16 && c > .1;
+    if (edge) { vx = -gy * CW; vy = gx * CH; }
     else if (c > .22) { let c2 = 0, s2 = 0, sum = 0; const ns = [a, -1, -1, b, 0, -1, d, 1, -1, e, -1, 0, f, 1, 0, g, -1, 1, h, 0, 1, k2, 1, 1];
       for (let q = 0; q < 24; q += 3) { const ph = Math.atan2(ns[q + 2] * CH, ns[q + 1] * CW); c2 += ns[q] * Math.cos(2 * ph); s2 += ns[q] * Math.sin(2 * ph); sum += ns[q]; }
       if (sum < .3 || Math.hypot(c2, s2) / (sum + .001) < .6) return null; const psi = .5 * Math.atan2(s2, c2); vx = Math.cos(psi); vy = Math.sin(psi); }
     else return null;
     let ang = Math.atan2(vy, vx); if (ang < 0) ang += Math.PI;
-    return ang < .393 || ang > 2.749 ? '-' : ang < 1.178 ? '\\' : ang < 1.963 ? '|' : '/';
+    const o = ang < .393 || ang > 2.749 ? 0 : ang < 1.178 ? 1 : ang < 1.963 ? 2 : 3;
+    if (edge) { const cov = c / (Math.max(a, b, d, e, f, g, h, k2, c) + .001);
+      if (o === 0) { const pos = h > b ? 1 - cov : cov; return pos > .6 ? '_' : pos < .4 ? '\u00af' : '-'; }
+      if (o === 2) { const rt = f > e; return (rt ? f - (d + k2) / 2 : e - (a + g) / 2) > .04 ? (rt ? '(' : ')') : '|'; } }
+    return '-\\|/'[o];
   };
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, COLS * CW, ROWS * CH); letters = 0; ctx.font = fnt(fs);
   for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
@@ -401,6 +420,7 @@ function world(t, dim, now, lights) {
       ch = rp > .55 ? 'O' : rp > .3 ? 'o' : L > .15 ? '=' : L > .115 ? '~' : L > .09 ? '-' : L > .075 ? '.' : ' ';
       if (dn[wi] > .93) { hsl(178, .5, .2 + .06 * Math.sin(t * 2 + wx * .3)); ch = '~'; }
       if (rp > .4) { big = 1; bc = '~'; }
+      const wk = wakeA[i]; if (wk > .1) { ch = STR[wakeC[i]]; big = 0; const bb = wk * 150; R += bb * .7; G += bb * .9; B += bb; }
       const ys = wy < WR / 2 ? shT[wx] : shB[wx];
       if (ys >= 0) { const yr = Math.round((2 * ys - wy - goy) * ks), xr = Math.round(x + Math.sin(wy * .7 + t * 2.2) * 1.3);
         if (yr >= 0 && yr < VR && xr >= 0 && xr < VC) { const jr = (yr * SW + xr) * 4, ar = dat[jr + 3];
@@ -414,7 +434,7 @@ function world(t, dim, now, lights) {
     let sp = false; const a = dat[j + 3];
     if (a > 12) { const al = a / 255, sr = dat[j], sg = dat[j + 1], sb = dat[j + 2], lum = (sr * .3 + sg * .59 + sb * .11) / 255;
       if (al > .45) { sp = true; const e = edgeCh(FS, x, y);
-        if (e) { ch = e; edgeHit = true; } else { const id = Math.max(1, Math.min(19, (Math.pow(lum, .8) * 20 + (hash(wx, wy * 1.7) - .5) * 2.4) | 0)); ch = lum < .07 || hash(wx * 1.9, wy * 2.3) > Math.min(1, lum * 1.7) ? ' ' : RAMP[id]; } }
+        if (e) { ch = e; edgeHit = true; prevId[i] = -1; } else { const was = prevId[i] > 0, id = steady(prevId, i, Math.max(1, Math.min(19, (Math.pow(lum, .8) * 20 + (hash(wx, wy * 1.7) - .5) * 2.4) | 0))); const off = lum < .07 || hash(wx * 1.9, wy * 2.3) > Math.min(1, lum * 1.7 + (was ? .1 : -.1)); if (off) prevId[i] = 0; ch = off ? ' ' : RAMP[id]; } }
       R += (sr * TR - R) * al; G += (sg * TG - G) * al; B += (sb * TB - B) * al; if (edgeHit) { R = (sr * 1.35 + 30) * TR; G = (sg * 1.35 + 30) * TG; B = (sb * 1.35 + 30) * TB; } }
     const vg = 1 - .6 * Math.min(1, Math.pow(Math.hypot((x - VC / 2) / (VC * .62), (y - VR / 2) / (VR * .62)), 2.4)), m = vg * (.75 + .35 * y / VR);
     const hz = Math.pow(1 - y / VR, 2.2); R = R * m + hz * 5; G = G * m + hz * 20; B = B * m + hz * 18;
@@ -423,7 +443,7 @@ function world(t, dim, now, lights) {
       if (al > .5 && !(heroSub && Math.sin(wx * .9 + wy * 1.5 + t * 3.2) > .55)) { const hr = hd[j], hg = hd[j + 1], hb = hd[j + 2], lum = (hr * .3 + hg * .59 + hb * .11) / 255;
         if (lum > .05) { const e = edgeCh(FHr, x, y), h = hash(wx * 3.1, wy * 7.7);
           if (e) add(bk[3], i, e, hr * 1.35 + 40, hg * 1.35 + 40, hb * 1.35 + 40);
-          else if (!heroSub || h < .55) { const id = Math.max(1, Math.min(19, (Math.pow(lum, .75) * 20 + (hash(wx * 1.3, wy * 2.1) - .5) * 2) | 0)); add(h < .15 && !heroSub ? bk[1] : h < .5 ? bk[2] : bk[3], i, RAMP[id], hr * 1.2 + 20, hg * 1.2 + 20, hb * 1.2 + 20); } }
+          else if (!heroSub || h < .55) { const id = steady(prevH, i, Math.max(1, Math.min(19, (Math.pow(lum, .75) * 20 + (hash(wx * 1.3, wy * 2.1) - .5) * 2) | 0))); add(h < .15 && !heroSub ? bk[1] : h < .5 ? bk[2] : bk[3], i, RAMP[id], hr * 1.2 + 20, hg * 1.2 + 20, hb * 1.2 + 20); } }
         continue; }
       const kk = al > .5 ? .55 : Math.max(0, 1 - al * 2.4); R *= kk; G *= kk; B *= kk; }
     if (sp) { if (ch !== ' ') { const h = hash(wx * 3.1, wy * 7.7); add(edgeHit ? bk[3] : h < .35 ? bk[1] : h < .7 ? bk[2] : bk[3], i, ch, R * 1.1, G * 1.1, B * 1.1); } continue; }
@@ -454,7 +474,8 @@ function drawMini() {
   ctx.fillStyle = C.color; ctx.font = fnt(12); ctx.fillText('@', X + P.x / WC * 40 * mw, Y + P.y / WR * 20 * mh + mh / 2);
 }
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now; t = now / 1000;
+  if (now > last) fpsS += (1000 / (now - last) - fpsS) * .05;
+  const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; t = now / 1000;
   if (state === 'select') {
     setView(1); heroSub = 0; fx = fy = 0; TR = TG = TB = 1; NIGHT = 0; gox = (WC - VW) / 2 | 0; goy = (WR - VH) / 2 | 0;
     sx = sxMain; sx.setTransform(1, 0, 0, 1, 0, 0); sx.clearRect(0, 0, COLS, ROWS); sx.setTransform(KB, 0, 0, KB, 0, 0);
@@ -485,7 +506,7 @@ function frame(now) {
     const h = now < msgUntil ? msg : (isTouch ? 'stick to move | hop to jump or splash | just hang out' : 'wasd / arrows move | space action | scroll zoom, m map | r rain | n sound | esc change character'); hud(h, COLS * CW / 2, ROWS * CH - 14, now < msgUntil ? C.color : '#6a667b', 'center');
   }
   document.getElementById('s-d').textContent = Math.round(dist / 4); document.getElementById('s-z').textContent = zoom.toFixed(1) + 'x'; document.getElementById('s-sp').textContent = state === 'play' ? `${got}/${got + sparks.length}` : '0/0';
-  document.getElementById('s-cr').textContent = state === 'play' ? fish.length + flies.length + 1 : 4; document.getElementById('s-let').textContent = letters.toLocaleString();
+  document.getElementById('s-cr').textContent = state === 'play' ? fish.length + flies.length + 1 : 4; document.getElementById('s-let').textContent = letters.toLocaleString(); document.getElementById('s-fps').textContent = Math.round(fpsS);
   requestAnimationFrame(frame);
 }
 buildWorld(); requestAnimationFrame(frame);
