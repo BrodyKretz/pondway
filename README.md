@@ -6,6 +6,8 @@ The whole game is one HTML file with no dependencies and no build step.
 
 **[Play it in your browser](https://graham-ince.github.io/pondway/pondway.html)**
 
+![Leaper the green frog sitting on a lily pad at the edge of the pond](docs/screenshot.png)
+
 ## Quick start
 
 Paste one of these into a terminal. It downloads the game and opens it in your default browser.
